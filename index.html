@@ -1,0 +1,747 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Eclipse of Ashes - Whispering Woods Edition</title>
+    <script src="https://cdn.jsdelivr.net/npm/phaser@3.60.0/dist/phaser.min.js"></script>
+    <style>
+        /* --- STYLE GLOBAL --- */
+        body, html {
+            margin: 0; padding: 0; width: 100%; height: 100%;
+            background-color: #020502; overflow: hidden;
+            font-family: 'Courier New', Courier, monospace; user-select: none;
+        }
+        canvas { display: block; image-rendering: pixelated; }
+
+        /* --- MENUS ET CINÉMATIQUES --- */
+        #start-menu, #story-overlay {
+            position: absolute; top: 0; left: 0; width: 100%; height: 100%;
+            background-color: rgba(2, 6, 3, 0.97); backdrop-filter: blur(10px);
+            display: flex; flex-direction: column; justify-content: center; align-items: center;
+            z-index: 100; color: white; text-align: center; padding: 20px; box-sizing: border-box;
+            transition: opacity 0.5s ease;
+        }
+        #story-overlay { background-color: #010401; z-index: 90; display: none; }
+
+        .story-text { max-width: 650px; font-size: 1.2rem; line-height: 1.8; color: #a2b79a; margin-bottom: 30px; font-style: italic; }
+        #menu-title, .act-title { font-size: 3rem; color: #c8e2cb; letter-spacing: 8px; text-shadow: 0 0 15px rgba(200, 226, 203, 0.2); margin-bottom: 10px; text-transform: uppercase; }
+        #menu-subtitle { color: #a2b79a; margin-bottom: 40px; font-size: 1.1rem; letter-spacing: 2px; }
+
+        .btn-style {
+            padding: 15px 40px; font-size: 1.2rem; background: transparent;
+            border: 2px solid #3e5641; color: #c8e2cb; cursor: pointer;
+            font-family: inherit; letter-spacing: 3px; transition: all 0.2s ease;
+        }
+        .btn-style:hover { background: #3e5641; color: white; box-shadow: 0 0 15px rgba(62, 86, 65, 0.8); }
+
+        /* --- UI JEU --- */
+        #ui-layer { position: absolute; top: 100px; left: 30px; z-index: 10; pointer-events: none; display: none; }
+        .bar-container { width: 200px; height: 8px; background-color: #111; border: 2px solid #333; margin-bottom: 8px; box-shadow: 0 0 10px rgba(0, 0, 0, 0.8); }
+        #health-bar { width: 100%; height: 100%; background-color: #d11c3b; transition: width 0.2s ease-out; }
+        #mana-bar { width: 100%; height: 100%; background-color: #0077ff; transition: width 0.1s ease-out; }
+        .stamina-bar-container { width: 150px; height: 4px; background-color: #111; border: 2px solid #333; }
+        .stamina-bar-fill { width: 100%; height: 100%; background-color: #00e5ff; }
+
+        #objective-tracker { position: absolute; top: 30px; right: 30px; z-index: 10; color: #c8e2cb; font-size: 1.1rem; text-align: right; font-weight: bold; pointer-events: none; display: none; text-shadow: 0 2px 4px rgba(0,0,0,0.8); }
+        #objective-desc { font-size: 0.9rem; color: #a2b79a; margin-top: 5px; }
+
+        #boss-layer { position: absolute; bottom: 40px; left: 50%; transform: translateX(-50%); width: 50%; z-index: 10; display: none; text-align: center; pointer-events: none; }
+        .boss-name { color: #9c27b0; font-weight: bold; letter-spacing: 4px; margin-bottom: 8px; text-shadow: 0 0 10px rgba(156, 39, 176, 0.5); }
+        .boss-bar-container { width: 100%; height: 10px; background-color: #111; border: 2px solid #3a2039; }
+        .boss-bar-fill { width: 100%; height: 100%; background-color: #9c27b0; transition: width 0.1s ease-out; }
+        
+        #controls-info { position: absolute; top: 200px; left: 30px; color: rgba(255,255,255,0.4); font-size: 12px; font-weight: bold; pointer-events: none; display: none; line-height: 1.6; }
+
+        /* --- SYSTÈME DE DIALOGUE RPG --- */
+        #dialogue-box {
+            position: absolute; bottom: 20px; left: 50%; transform: translateX(-50%);
+            width: 70%; max-width: 800px; background-color: rgba(2, 6, 3, 0.96);
+            border: 2px solid #c8e2cb; padding: 20px; box-sizing: border-box;
+            z-index: 80; display: none; color: white;
+            box-shadow: 0 0 20px rgba(200, 226, 203, 0.15);
+        }
+        #speaker-name { font-weight: bold; color: #00e5ff; font-size: 1.2rem; margin-bottom: 10px; text-transform: uppercase; letter-spacing: 2px; }
+        #dialogue-text { font-size: 1.1rem; line-height: 1.5; color: #c8e2cb; }
+        #dialogue-prompt { position: absolute; right: 20px; bottom: 10px; font-size: 0.9rem; color: #a2b79a; animation: blink 1.5s infinite; }
+        @keyframes blink { 0%, 100% { opacity: 1; } 50% { opacity: 0; } }
+    </style>
+</head>
+<body>
+
+    <div id="start-menu">
+        <h1 id="menu-title">Eclipse of Ashes</h1>
+        <p id="menu-subtitle">Les murmures de la sylve corrompue.</p>
+        <button id="start-btn" class="btn-style">S'ÉVEILLER</button>
+    </div>
+
+    <div id="story-overlay">
+        <h2 id="story-act-title" class="act-title">PROLOGUE</h2>
+        <p id="story-act-text" class="story-text">...</p>
+        <button id="story-continue-btn" class="btn-style">AVANCER</button>
+    </div>
+
+    <div id="ui-layer">
+        <div class="bar-container"><div id="health-bar"></div></div>
+        <div class="bar-container"><div id="mana-bar"></div></div>
+        <div class="stamina-bar-container"><div id="stamina-bar" class="stamina-bar-fill"></div></div>
+    </div>
+    <div id="objective-tracker">
+        <div id="objective-title">ACTE I</div>
+        <div id="objective-desc">...</div>
+    </div>
+    <div id="boss-layer">
+        <div class="boss-name">MALAKAR - LE NÉCROMANCIEN</div>
+        <div class="boss-bar-container"><div id="boss-bar" class="boss-bar-fill"></div></div>
+    </div>
+    <div id="controls-info">
+        Flèches/ZQSD : Déplacements<br>
+        ESPACE : Dash / Passer le dialogue<br>
+        CLIC GAUCHE : Attaque Rapide<br>
+        TOUCHE [E] : Onde Magique (Coûte 30 Mana)
+    </div>
+
+    <div id="dialogue-box">
+        <div id="speaker-name">Nom</div>
+        <div id="dialogue-text">Texte...</div>
+        <div id="dialogue-prompt">[ESPACE]</div>
+    </div>
+
+    <script>
+        // --- SYNTHÉTISEUR AUDIO ---
+        const AudioFX = {
+            ctx: null,
+            init() { if(!this.ctx) this.ctx = new (window.AudioContext || window.webkitAudioContext)(); },
+            play(type) {
+                this.init(); if(this.ctx.state === 'suspended') this.ctx.resume();
+                let osc = this.ctx.createOscillator();
+                let gain = this.ctx.createGain();
+                osc.connect(gain); gain.connect(this.ctx.destination);
+                let now = this.ctx.currentTime;
+
+                if(type === 'slash') {
+                    osc.type = 'triangle'; osc.frequency.setValueAtTime(350, now); osc.frequency.exponentialRampToValueAtTime(80, now + 0.1);
+                    gain.gain.setValueAtTime(0.2, now); gain.gain.linearRampToValueAtTime(0, now + 0.1); osc.start(now); osc.stop(now + 0.1);
+                } else if(type === 'energy') {
+                    osc.type = 'sine'; osc.frequency.setValueAtTime(500, now); osc.frequency.exponentialRampToValueAtTime(200, now + 0.2);
+                    gain.gain.setValueAtTime(0.25, now); gain.gain.linearRampToValueAtTime(0, now + 0.2); osc.start(now); osc.stop(now + 0.2);
+                } else if(type === 'dash') {
+                    osc.type = 'triangle'; osc.frequency.setValueAtTime(120, now); osc.frequency.exponentialRampToValueAtTime(500, now + 0.1);
+                    gain.gain.setValueAtTime(0.15, now); gain.gain.linearRampToValueAtTime(0, now + 0.1); osc.start(now); osc.stop(now + 0.1);
+                } else if(type === 'heal') {
+                    osc.type = 'sine'; osc.frequency.setValueAtTime(300, now); osc.frequency.setValueAtTime(450, now + 0.06); osc.frequency.setValueAtTime(600, now + 0.12);
+                    gain.gain.setValueAtTime(0.2, now); gain.gain.linearRampToValueAtTime(0, now + 0.25); osc.start(now); osc.stop(now + 0.25);
+                } else if(type === 'laser_charge') {
+                    osc.type = 'sawtooth'; osc.frequency.setValueAtTime(80, now); osc.frequency.linearRampToValueAtTime(600, now + 0.6);
+                    gain.gain.setValueAtTime(0.08, now); gain.gain.linearRampToValueAtTime(0, now + 0.6); osc.start(now); osc.stop(now + 0.6);
+                } else if(type === 'laser_fire') {
+                    osc.type = 'sawtooth'; osc.frequency.setValueAtTime(350, now); osc.frequency.linearRampToValueAtTime(150, now + 0.25);
+                    gain.gain.setValueAtTime(0.18, now); gain.gain.linearRampToValueAtTime(0, now + 0.25); osc.start(now); osc.stop(now + 0.25);
+                } else if(type === 'damage') {
+                    osc.type = 'sawtooth'; osc.frequency.setValueAtTime(100, now); osc.frequency.linearRampToValueAtTime(50, now + 0.1);
+                    gain.gain.setValueAtTime(0.25, now); gain.gain.linearRampToValueAtTime(0, now + 0.1); osc.start(now); osc.stop(now + 0.1);
+                } else if(type === 'dialogue') {
+                    osc.type = 'sine'; osc.frequency.setValueAtTime(280, now); osc.frequency.exponentialRampToValueAtTime(320, now + 0.05);
+                    gain.gain.setValueAtTime(0.1, now); gain.gain.linearRampToValueAtTime(0, now + 0.05); osc.start(now); osc.stop(now + 0.05);
+                } else if(type === 'ambush') {
+                    osc.type = 'triangle'; osc.frequency.setValueAtTime(90, now); osc.frequency.linearRampToValueAtTime(220, now + 0.2);
+                    gain.gain.setValueAtTime(0.3, now); gain.gain.linearRampToValueAtTime(0, now + 0.2); osc.start(now); osc.stop(now + 0.2);
+                }
+            }
+        };
+
+        const config = {
+            type: Phaser.AUTO, width: window.innerWidth, height: window.innerHeight,
+            backgroundColor: '#010301', pixelArt: true,
+            physics: { default: 'arcade', arcade: { gravity: { y: 0 }, debug: false } },
+            scene: { preload: preload, create: create, update: update }
+        };
+
+        const game = new Phaser.Game(config);
+
+        let player, enemies, echos, heals, walls, goalZone, playerProjectiles, lasers, bushes;
+        let cursors, keys;
+        let bossEnemy = null, bossTimer = null;
+        let floorTile;
+        let playerPortrait;
+        
+        let currentAct = 1;
+        let actProgress = 0;
+        let playerStats = { hp: 100, maxHp: 100, mana: 100, maxMana: 100 };
+        
+        let isDashing = false, dashCooldown = false, isAttacking = false;
+        let lastDirection = new Phaser.Math.Vector2(0, 1);
+
+        let isDialogueActive = false;
+        let currentDialogueSequence = [];
+        let currentDialogueIndex = 0;
+        let dialogueCallback = null;
+        
+        const PLAYER_SPEED = 140, DASH_SPEED = 500, DASH_DURATION = 150;
+
+        // --- CAMPAGNE ÉTENDUE ---
+        const storyData = {
+            1: { title: "Acte I : Les Sentiers Obscurs", text: "Vous vous éveillez sur un sentier terreux extrêmement étroit serpentant parmi les arbres géants. L'Archiviste réclame les éclats de mémoire." },
+            2: { title: "Acte II : Le Fourré des Embuscades", text: "Les ronces se referment. Les buissons s'agitent frénétiquement sur les bords du chemin serré. Restez sur vos gardes." },
+            3: { title: "Acte III : Le Labyrinthe de Ronces", text: "Le chemin n'est plus qu'un dédale étouffant de troncs massifs. Les sentinelles barrent les seuls passages viables." },
+            4: { title: "Acte IV : La Marche des Morts", text: "L'air s'emplit de cendres magiques. Le goulot d'étranglement rocheux regorge de rôdeurs réanimés." },
+            5: { title: "Acte V : Les Portes de l'Autel", text: "Le dernier goulet forestier avant la source du cataclysme. Éliminez la garde rapprochée pour briser le grand sceau." },
+            6: { title: "Acte VI : L'Autel des Tourments", text: "Les arbres s'effacent devant de lourdes dalles de pierre cyclopéennes. Malakar déchaîne ses pouvoirs à une vitesse terrifiante." },
+            7: { title: "Épilogue : La Paix Retrouvée", text: "Le Nécromancien s'effondre, son essence impure absorbée par les racines. La forêt respire à nouveau. Votre voyage touche à sa fin." }
+        };
+
+        const dialogues = {
+            intro: [
+                { speaker: "L'Archiviste", text: "Ne quitte pas le sentier, Guerrier de Cendres. Les arbres forment un rempart infranchissable." },
+                { speaker: "L'Archiviste", text: "Collecte les 3 fragments d'âme. Fais attention, l'espace est dangereusement restreint." }
+            ],
+            ambushWarn: [
+                { speaker: "L'Archiviste", text: "Le passage est minuscule... et ces buissons grouillent littéralement de monstres !" }
+            ],
+            bossIntro: [
+                { speaker: "Malakar", text: "L'Autel de Pierre sera ton tombeau ! Ma magie est infiniment plus rapide que ton acier !" },
+                { speaker: "L'Archiviste", text: "Ses attaques sont ultra-rapides ! Enchaîne les dashs derrière les piliers !" }
+            ],
+            ending: [
+                { speaker: "Malakar", text: "Impossible... Brisé par une simple enveloppe vide..." },
+                { speaker: "L'Archiviste", text: "C'est fini. La terre absorbe son pouvoir corrompu. Tu as accompli ton devoir, Carcasse. Repose en paix." }
+            ]
+        };
+
+        function preload() {}
+
+        function create() {
+            createTextTextures(this);
+
+            floorTile = this.add.tileSprite(0, 0, 3000, 3000, 'floor').setOrigin(0,0);
+            
+            this.add.particles(0, 0, 'ash', {
+                x: { min: 0, max: 3000 }, y: { min: 0, max: 3000 },
+                lifespan: 5000, speedY: { min: -8, max: -20 }, speedX: { min: -5, max: 5 },
+                scale: { start: 1.2, end: 0 }, alpha: { start: 0.3, end: 0 },
+                quantity: 1, blendMode: 'ADD'
+            });
+
+            player = this.physics.add.sprite(0, 0, 'hero'); player.setDepth(10);
+
+            // Ajout du Portrait du Personnage (Spray)
+            playerPortrait = this.add.image(50, 50, 'hero_portrait').setOrigin(0,0).setScrollFactor(0).setDepth(20).setVisible(false);
+
+            enemies = this.physics.add.group(); echos = this.physics.add.group();
+            heals = this.physics.add.group(); walls = this.physics.add.staticGroup(); 
+            goalZone = this.physics.add.group(); playerProjectiles = this.physics.add.group();
+            lasers = this.physics.add.group(); bushes = this.physics.add.staticGroup();
+
+            this.cameras.main.startFollow(player, true, 0.08, 0.08);
+            this.cameras.main.setZoom(3.5); this.cameras.main.postFX.addVignette(0.5, 0.5, 0.8);
+
+            cursors = this.input.keyboard.createCursorKeys();
+            keys = this.input.keyboard.addKeys({
+                w: Phaser.Input.Keyboard.KeyCodes.W, a: Phaser.Input.Keyboard.KeyCodes.A,
+                s: Phaser.Input.Keyboard.KeyCodes.S, d: Phaser.Input.Keyboard.KeyCodes.D,
+                z: Phaser.Input.Keyboard.KeyCodes.Z, q: Phaser.Input.Keyboard.KeyCodes.Q,
+                space: Phaser.Input.Keyboard.KeyCodes.SPACE, e: Phaser.Input.Keyboard.KeyCodes.E
+            });
+
+            this.input.on('pointerdown', () => {
+                if (!isDialogueActive && document.getElementById('story-overlay').style.display === 'none') {
+                    if (!isAttacking && !isDashing) performAttack(this, 'light');
+                }
+            });
+
+            this.physics.add.collider(player, walls); this.physics.add.collider(enemies, walls); this.physics.add.collider(enemies, enemies);
+            this.physics.add.overlap(player, enemies, takeDamage, null, this);
+            this.physics.add.overlap(player, echos, collectEcho, null, this);
+            this.physics.add.overlap(player, heals, collectHeal, null, this);
+            this.physics.add.overlap(player, goalZone, reachGoal, null, this);
+            this.physics.add.overlap(playerProjectiles, enemies, hitEnemyWithProjectile, null, this);
+            this.physics.add.overlap(player, lasers, takeLaserDamage, null, this);
+            this.physics.add.overlap(player, bushes, triggerBushAmbush, null, this);
+
+            this.scene.pause();
+        }
+
+        function update() {
+            if (playerStats.mana < playerStats.maxMana) {
+                playerStats.mana = Math.min(playerStats.maxMana, playerStats.mana + 0.15);
+                updateUIBars();
+            }
+
+            if (isDialogueActive) {
+                player.setVelocity(0, 0);
+                if (Phaser.Input.Keyboard.JustDown(keys.space)) { advanceDialogue(); }
+                return;
+            }
+
+            if (isDashing) return;
+
+            let velocity = new Phaser.Math.Vector2(0, 0);
+            if (!isAttacking) {
+                if (cursors.left.isDown || keys.a.isDown || keys.q.isDown) velocity.x = -1;
+                else if (cursors.right.isDown || keys.d.isDown) velocity.x = 1;
+                
+                if (cursors.up.isDown || keys.w.isDown || keys.z.isDown) velocity.y = -1;
+                else if (cursors.down.isDown || keys.s.isDown) velocity.y = 1;
+
+                velocity.normalize();
+                if (velocity.length() > 0) lastDirection.copy(velocity);
+                player.setVelocity(velocity.x * PLAYER_SPEED, velocity.y * PLAYER_SPEED);
+            }
+
+            if (Phaser.Input.Keyboard.JustDown(keys.space) && !dashCooldown && !isAttacking && velocity.length() > 0) {
+                performDash(this);
+            }
+
+            if (Phaser.Input.Keyboard.JustDown(keys.e) && !dashCooldown && !isAttacking) {
+                performAttack(this, 'energy');
+            }
+
+            enemies.getChildren().forEach(enemy => {
+                if (enemy.active) {
+                    let speed = enemy.isBoss ? 25 : (enemy.isSentinel ? 60 : 85);
+                    if (Phaser.Math.Distance.Between(player.x, player.y, enemy.x, enemy.y) < 350 || enemy.isBoss) {
+                        this.physics.moveToObject(enemy, player, speed);
+                    } else { enemy.setVelocity(0, 0); }
+                }
+            });
+        }
+
+        // --- DIALOGUES ---
+        function startDialogue(dialogueArray, callback) {
+            AudioFX.play('dialogue');
+            isDialogueActive = true; currentDialogueSequence = dialogueArray; currentDialogueIndex = 0; dialogueCallback = callback;
+            document.getElementById('dialogue-box').style.display = 'block';
+            showCurrentDialogue();
+        }
+
+        function showCurrentDialogue() {
+            let d = currentDialogueSequence[currentDialogueIndex];
+            document.getElementById('speaker-name').innerText = d.speaker;
+            document.getElementById('dialogue-text').innerText = d.text;
+            
+            if (d.speaker === "L'Archiviste") document.getElementById('speaker-name').style.color = "#00e5ff";
+            else if (d.speaker === "Malakar") document.getElementById('speaker-name').style.color = "#df78ef";
+            else document.getElementById('speaker-name').style.color = "#ffffff";
+        }
+
+        function advanceDialogue() {
+            AudioFX.play('dialogue');
+            currentDialogueIndex++;
+            if (currentDialogueIndex >= currentDialogueSequence.length) {
+                document.getElementById('dialogue-box').style.display = 'none';
+                isDialogueActive = false;
+                if (dialogueCallback) dialogueCallback();
+            } else { showCurrentDialogue(); }
+        }
+
+        // --- COMBAT & MANA ---
+        function performDash(scene) {
+            isDashing = true; dashCooldown = true; 
+            AudioFX.play('dash');
+            document.getElementById('stamina-bar').style.width = '0%';
+            player.setVelocity(lastDirection.x * DASH_SPEED, lastDirection.y * DASH_SPEED);
+            
+            let ghostInterval = setInterval(() => {
+                let ghost = scene.add.sprite(player.x, player.y, 'hero');
+                ghost.setTint(0x2d4a34); ghost.setAlpha(0.5);
+                scene.tweens.add({ targets: ghost, alpha: 0, duration: 150, onComplete: () => ghost.destroy() });
+            }, 30);
+
+            scene.time.delayedCall(DASH_DURATION, () => {
+                isDashing = false; clearInterval(ghostInterval);
+                scene.time.delayedCall(700, () => { dashCooldown = false; document.getElementById('stamina-bar').style.width = '100%'; });
+            });
+        }
+
+        function performAttack(scene, type) {
+            if(type === 'light') {
+                isAttacking = true;
+                AudioFX.play('slash');
+                player.setVelocity(lastDirection.x * 180, lastDirection.y * 180);
+                scene.time.delayedCall(80, () => { if(isAttacking) player.setVelocity(0, 0); });
+
+                let baseAngle = Math.atan2(lastDirection.y, lastDirection.x);
+                let slash = scene.physics.add.sprite(player.x + (lastDirection.x * 18), player.y + (lastDirection.y * 18), 'slash');
+                slash.setBlendMode(Phaser.BlendModes.ADD); slash.setRotation(baseAngle - 1.5);
+                
+                scene.tweens.add({
+                    targets: slash, rotation: baseAngle + 1.5, scaleX: 1.3, scaleY: 1.3, alpha: { start: 1, end: 0 }, duration: 160,
+                    onComplete: () => { slash.destroy(); isAttacking = false; }
+                });
+                scene.physics.overlap(slash, enemies, (s, enemy) => hitEnemy(scene, enemy, 12));
+
+            } else if(type === 'energy') {
+                if (playerStats.mana < 30) {
+                    player.setTint(0x0077ff); scene.time.delayedCall(80, () => player.clearTint());
+                    return; 
+                }
+                
+                playerStats.mana -= 30;
+                updateUIBars();
+                AudioFX.play('energy');
+                
+                let p = playerProjectiles.create(player.x, player.y, 'echo');
+                p.setTint(0x00e5ff); p.setScale(1.6);
+                scene.physics.velocityFromRotation(Math.atan2(lastDirection.y, lastDirection.x), 320, p.body.velocity);
+                
+                scene.time.delayedCall(800, () => { if(p.active) p.destroy(); });
+            }
+        }
+
+        function triggerBushAmbush(playerObj, bush) {
+            if (bush.hasSpawned) return;
+            bush.hasSpawned = true;
+            bush.setTint(0xff3333);
+            AudioFX.play('ambush');
+            
+            this.tweens.add({
+                targets: bush, x: bush.x + 4, duration: 50, yoyo: true, repeat: 3,
+                onComplete: () => {
+                    let e = spawnEnemy(this, bush.x, bush.y + 12);
+                    e.setTint(0xff3333);
+                }
+            });
+        }
+
+        function hitEnemy(scene, enemy, damage) {
+            if (enemy.isBoss) {
+                enemy.bossHP -= damage;
+                enemy.setTint(0xff00ff); scene.time.delayedCall(100, () => enemy.clearTint());
+                document.getElementById('boss-bar').style.width = (enemy.bossHP / enemy.bossMaxHP * 100) + '%';
+                
+                if (enemy.bossHP <= 0) {
+                    if (bossTimer) bossTimer.remove();
+                    scene.add.particles(enemy.x, enemy.y, 'blood', { speed: { min: 100, max: 300 }, scale: { start: 3, end: 0 }, lifespan: 1200, tint: 0x9c27b0, quantity: 100 }).explode();
+                    enemy.destroy(); bossEnemy = null; enemies.clear(true, true); lasers.clear(true, true);
+                    
+                    startDialogue(dialogues.ending, () => { triggerActTransition(7); });
+                }
+                return;
+            }
+            scene.add.particles(enemy.x, enemy.y, 'blood', { speed: { min: 50, max: 150 }, scale: { start: 1.5, end: 0 }, lifespan: 500, quantity: 15 }).explode();
+            enemy.destroy();
+        }
+
+        function hitEnemyWithProjectile(proj, enemy) {
+            proj.destroy();
+            hitEnemy(this, enemy, 25);
+        }
+
+        // --- BOSS MECHANICS SPEED-BUFFED ---
+        function fireNecroLaser(scene) {
+            if (!bossEnemy || !bossEnemy.active) return;
+
+            AudioFX.play('laser_charge');
+            let isHorizontal = Phaser.Math.Between(0, 1) === 0;
+            let lx = isHorizontal ? 400 : player.x;
+            let ly = isHorizontal ? player.y : 400;
+
+            let warningLine = scene.add.rectangle(lx, ly, isHorizontal ? 800 : 3, isHorizontal ? 3 : 800, 0xba68c8, 0.6);
+            
+            scene.tweens.add({
+                targets: warningLine, alpha: 1, duration: 400, yoyo: true, repeat: 1,
+                onComplete: () => {
+                    if (!bossEnemy || !bossEnemy.active) { warningLine.destroy(); return; }
+                    warningLine.destroy();
+
+                    AudioFX.play('laser_fire');
+                    let laser = lasers.create(lx, ly, null);
+                    laser.setOrigin(0.5); laser.refreshBody();
+                    
+                    let visualLaser = scene.add.rectangle(lx, ly, isHorizontal ? 800 : 35, isHorizontal ? 35 : 800, 0xdf78ef, 0.95);
+                    visualLaser.setBlendMode(Phaser.BlendModes.ADD);
+                    laser.body.setSize(isHorizontal ? 800 : 35, isHorizontal ? 35 : 800);
+
+                    scene.time.delayedCall(300, () => { laser.destroy(); visualLaser.destroy(); });
+                }
+            });
+        }
+
+        function takeLaserDamage(playerObj, laserObj) {
+            if (isDashing || isDialogueActive) return;
+            playerStats.hp -= 15; AudioFX.play('damage');
+            player.setTint(0xd11c3b); this.time.delayedCall(150, () => player.clearTint());
+            updateUIBars(); if (playerStats.hp <= 0) die(this);
+        }
+
+        function takeDamage(playerObj, enemyObj) {
+            if (isDashing || isDialogueActive) return;
+            let dir = new Phaser.Math.Vector2(player.x - enemyObj.x, player.y - enemyObj.y).normalize();
+            player.x += dir.x * 12; player.y += dir.y * 12;
+            AudioFX.play('damage');
+            player.setTint(0xd11c3b); this.time.delayedCall(150, () => player.clearTint());
+            playerStats.hp -= 12; updateUIBars();
+            if (playerStats.hp <= 0) die(this);
+        }
+
+        function collectHeal(playerObj, healObj) {
+            healObj.destroy(); AudioFX.play('heal');
+            playerStats.hp = Math.min(playerStats.maxHp, playerStats.hp + 35); updateUIBars();
+            player.setTint(0x00ff00); this.time.delayedCall(200, () => player.clearTint());
+        }
+
+        function collectEcho(playerObj, echo) {
+            echo.destroy(); actProgress++; updateObjectiveUI();
+            if (currentAct === 1 && actProgress >= 3) triggerActTransition(2);
+            if (currentAct === 3 && actProgress >= 3) triggerActTransition(4);
+            if (currentAct === 5 && actProgress >= 3) triggerActTransition(6);
+        }
+
+        function reachGoal(playerObj, goal) {
+            if (currentAct === 2) triggerActTransition(3);
+            if (currentAct === 4) triggerActTransition(5);
+        }
+
+        function updateUIBars() { 
+            document.getElementById('health-bar').style.width = (playerStats.hp / playerStats.maxHp * 100) + '%'; 
+            document.getElementById('mana-bar').style.width = (playerStats.mana / playerStats.maxMana * 100) + '%'; 
+        }
+
+        // --- LEVEL DESIGN ULTRA-SERRÉ & PLUS DE MONSTRES ---
+        function triggerActTransition(actNumber) {
+            game.scene.scenes[0].scene.pause();
+            document.getElementById('ui-layer').style.display = 'none';
+            document.getElementById('objective-tracker').style.display = 'none';
+            document.getElementById('boss-layer').style.display = 'none';
+            if (playerPortrait) playerPortrait.setVisible(false);
+            if (bossTimer) bossTimer.remove();
+
+            currentAct = actNumber; actProgress = 0;
+
+            let overlay = document.getElementById('story-overlay');
+            document.getElementById('story-act-title').innerText = storyData[actNumber].title;
+            document.getElementById('story-act-text').innerText = storyData[actNumber].text;
+            
+            let btn = document.getElementById('story-continue-btn');
+            btn.innerText = actNumber === 7 ? " QUITTER LE BOIS " : " S'ENFONCER ";
+
+            overlay.style.display = 'flex'; setTimeout(() => overlay.style.opacity = '1', 10);
+        }
+
+        function setupMapForAct(scene) {
+            enemies.clear(true, true); echos.clear(true, true); heals.clear(true, true);
+            walls.clear(true, true); goalZone.clear(true, true); playerProjectiles.clear(true, true); 
+            lasers.clear(true, true); bushes.clear(true, true);
+            
+            playerStats.hp = playerStats.maxHp; playerStats.mana = playerStats.maxMana; updateUIBars();
+            if (playerPortrait) playerPortrait.setVisible(true);
+            
+            function buildTreeLine(x, y, w, h) {
+                let tree = walls.create(x + (w*16)/2, y + (h*16)/2, 'wall');
+                tree.setDisplaySize(w*16, h*16); tree.refreshBody(); tree.setDepth(5);
+            }
+            function spawnBush(x, y) {
+                let b = bushes.create(x, y, 'bush'); b.hasSpawned = false; b.setDepth(4); b.refreshBody();
+            }
+
+            let mapWidth = 1000, mapHeight = 1000;
+            floorTile.setTexture('floor');
+
+            if (currentAct === 1) {
+                mapWidth = 1200; mapHeight = 600; player.setPosition(100, 308);
+                buildTreeLine(0, 0, 75, 16); buildTreeLine(0, 360, 75, 16); 
+                
+                spawnEcho(scene, 350, 310); spawnEcho(scene, 650, 290); spawnEcho(scene, 1000, 310);
+                spawnEnemy(scene, 450, 300); spawnEnemy(scene, 550, 310); spawnEnemy(scene, 800, 290); spawnEnemy(scene, 900, 310);
+                startDialogue(dialogues.intro, null);
+
+            } else if (currentAct === 2) {
+                mapWidth = 1000; mapHeight = 800; player.setPosition(100, 406);
+                buildTreeLine(0, 0, 65, 22); buildTreeLine(0, 460, 65, 22);
+                
+                spawnBush(250, 370); spawnBush(380, 430); spawnBush(500, 370); 
+                spawnBush(620, 430); spawnBush(740, 370); spawnBush(840, 430);
+                spawnHeal(scene, 450, 400);
+                goalZone.create(940, 400, 'echo').setScale(2).setTint(0x00ff00);
+                startDialogue(dialogues.ambushWarn, null);
+
+            } else if (currentAct === 3) {
+                mapWidth = 1000; mapHeight = 1000; player.setPosition(100, 850);
+                buildTreeLine(0, 0, 65, 4); buildTreeLine(0, 930, 65, 4);
+                buildTreeLine(220, 180, 12, 48); buildTreeLine(520, 0, 12, 52); buildTreeLine(760, 300, 12, 45);
+                
+                spawnEcho(scene, 120, 150); spawnEcho(scene, 420, 800); spawnEcho(scene, 900, 150);
+                spawnEnemy(scene, 150, 450); spawnEnemy(scene, 400, 500); spawnEnemy(scene, 680, 700); spawnEnemy(scene, 900, 500);
+
+            } else if (currentAct === 4) {
+                mapWidth = 800; mapHeight = 1200; player.setPosition(406, 1100);
+                buildTreeLine(0, 0, 22, 75); buildTreeLine(460, 0, 22, 75);
+                
+                spawnBush(380, 900); spawnBush(420, 750); spawnBush(370, 600); spawnBush(430, 450); spawnBush(390, 300);
+                spawnEnemy(scene, 400, 800); spawnEnemy(scene, 410, 550); spawnEnemy(scene, 400, 350);
+                goalZone.create(406, 100, 'echo').setScale(2).setTint(0x00ff00);
+
+            } else if (currentAct === 5) {
+                mapWidth = 900; mapHeight = 900; player.setPosition(450, 750);
+                buildTreeLine(0, 0, 60, 6); buildTreeLine(0, 0, 6, 60); buildTreeLine(800, 0, 6, 60);
+                
+                spawnEcho(scene, 180, 250); spawnEcho(scene, 450, 200); spawnEcho(scene, 720, 250);
+                spawnBush(250, 400); spawnBush(380, 500); spawnBush(520, 500); spawnBush(650, 400);
+                spawnEnemy(scene, 300, 300); spawnEnemy(scene, 580, 300);
+                spawnHeal(scene, 450, 450);
+
+            } else if (currentAct === 6) {
+                mapWidth = 800; mapHeight = 800; player.setPosition(400, 680);
+                floorTile.setTexture('arena_floor');
+                document.getElementById('boss-layer').style.display = 'block'; 
+                document.getElementById('boss-bar').style.width = '100%';
+                
+                buildTreeLine(0, 0, 50, 4); buildTreeLine(0, 0, 4, 50); 
+                buildTreeLine(736, 0, 4, 50); buildTreeLine(0, 736, 50, 4);
+                buildTreeLine(220, 220, 3, 3); buildTreeLine(530, 220, 3, 3);
+                buildTreeLine(220, 500, 3, 3); buildTreeLine(530, 500, 3, 3);
+
+                // Malakar - 300 PV
+                bossEnemy = enemies.create(400, 280, 'necro_boss'); bossEnemy.setScale(3);
+                bossEnemy.isBoss = true; bossEnemy.bossHP = 300; bossEnemy.bossMaxHP = 300; bossEnemy.setCollideWorldBounds(true);
+                
+                spawnHeal(scene, 120, 120); spawnHeal(scene, 680, 120);
+
+                startDialogue(dialogues.bossIntro, () => {
+                    bossTimer = scene.time.addEvent({
+                        delay: 1000, 
+                        callback: () => { fireNecroLaser(scene); },
+                        loop: true
+                    });
+                });
+            }
+
+            walls.refresh();
+            scene.physics.world.setBounds(0, 0, mapWidth, mapHeight);
+            scene.cameras.main.setBounds(0, 0, mapWidth, mapHeight); 
+            player.setCollideWorldBounds(true);
+            updateObjectiveUI();
+            
+            document.getElementById('ui-layer').style.display = 'block'; 
+            document.getElementById('objective-tracker').style.display = 'block'; 
+            document.getElementById('controls-info').style.display = 'block';
+        }
+
+        function spawnEnemy(scene, x, y) { let enemy = enemies.create(x, y, 'enemy'); enemy.setCollideWorldBounds(true); return enemy; }
+        function spawnEcho(scene, x, y) { let echo = echos.create(x, y, 'echo'); echo.setDepth(5); scene.tweens.add({ targets: echo, alpha: 0.4, scaleX: 1.3, scaleY: 1.3, duration: 800, yoyo: true, loop: -1 }); }
+        function spawnHeal(scene, x, y) { let heal = heals.create(x, y, 'heal'); heal.setDepth(4); scene.tweens.add({ targets: heal, y: y - 6, duration: 900, yoyo: true, loop: -1, ease: 'Sine.easeInOut' }); }
+
+        function updateObjectiveUI() {
+            let title = document.getElementById('objective-title'); let desc = document.getElementById('objective-desc');
+            if (currentAct === 1) { title.innerText = "ACTE I : LES SENTIERS"; desc.innerText = `Éclats collectés : ${actProgress} / 3`; } 
+            else if (currentAct === 2) { title.innerText = "ACTE II : LE FOURRÉ"; desc.innerText = "Frayez-vous un chemin vers la sortie"; } 
+            else if (currentAct === 3) { title.innerText = "ACTE III : LABYRINTHE"; desc.innerText = `Fragments de sève : ${actProgress} / 3`; }
+            else if (currentAct === 4) { title.innerText = "ACTE IV : LA MARCHE"; desc.innerText = "Survivez au goulot forestier"; }
+            else if (currentAct === 5) { title.innerText = "ACTE V : LE SEUIL"; desc.innerText = `Sceaux détruits : ${actProgress} / 3`; }
+            else if (currentAct === 6) { title.innerText = "ACTE VI : L'AUTEL RITUEL"; desc.innerText = "Terrassez Malakar le Nécromancien"; }
+        }
+
+        function die(scene) {
+            scene.scene.pause(); if (bossTimer) bossTimer.remove();
+            let sm = document.getElementById('start-menu');
+            document.getElementById('menu-title').innerText = "VOUS ÊTES CENDRES"; document.getElementById('menu-title').style.color = "#a30808"; 
+            document.getElementById('menu-subtitle').innerText = "La forêt étroite a réclamé votre sève.";
+            document.getElementById('start-btn').innerText = "RENAÎTRE";
+            sm.style.display = 'flex'; setTimeout(() => sm.style.opacity = '1', 10);
+            document.getElementById('ui-layer').style.display = 'none'; document.getElementById('objective-tracker').style.display = 'none'; document.getElementById('boss-layer').style.display = 'none'; document.getElementById('controls-info').style.display = 'none';
+            if (playerPortrait) playerPortrait.setVisible(false);
+        }
+
+        // --- GÉNÉRATEUR GRAPHIQUE AMÉLIORÉ (ARBRES ET SOL SEAMLESS) ---
+        function createTextTextures(scene) {
+            function gen(key, data, palette) {
+                if (scene.textures.exists(key)) return;
+                let w = data[0].length; let h = data.length; let canvas = scene.textures.createCanvas(key, w, h); let ctx = canvas.getContext();
+                for (let y = 0; y < h; y++) { for (let x = 0; x < w; x++) { let c = data[y][x]; if (c !== '.') { ctx.fillStyle = palette[c]; ctx.fillRect(x, y, 1, 1); } } } canvas.refresh();
+            }
+            
+            gen('hero', ["......1111..1...", ".....143321.141.", "....13111131141.", "....13111131131.", "....12333321131.", "...131233213111.", "...141233214171.", "...121666612171.", "...111666611111.", ".....166661.....", ".....121121.....", ".....131131.....", ".....121121.....", ".....11..11....."], { '1': '#050508', '2': '#3e4756', '3': '#8392a8', '4': '#c8d3e2', '6': '#5c1d29', '7': '#8a6b32' });
+            
+            // Portrait du Héros (Spray)
+            gen('hero_portrait', [
+                ".........111111.........",
+                ".......1144444411.......",
+                "......144333333441......",
+                ".....14333333333341.....",
+                "....1433111111113341....",
+                "...143311111111113341...",
+                "...143111111111111341...",
+                "..14311111111111111341..",
+                "..14311111111111111341..",
+                "..12311111111111111321..",
+                "..12333333333333333321..",
+                "..12233333333333333221..",
+                "...122333333333333221...",
+                "...112233333333332211...",
+                "....1122222222222211....",
+                ".....11222222222211.....",
+                ".....11166666666111.....",
+                "....1661666666661661....",
+                "....1661666666661661....",
+                "....1111666666661111....",
+                ".......1666666661.......",
+                ".......1221111221.......",
+                ".......1331111331.......",
+                ".......1221111221.......",
+                ".......111....111......."
+            ], { '1': '#050508', '2': '#3e4756', '3': '#8392a8', '4': '#c8d3e2', '6': '#5c1d29' });
+
+            gen('enemy', ["......1111......", ".....133331.....", "....13443331....", "....12222221....", "...1122222211...", "..122111111221..", "..122222222221..", "..122222222221..", "...1122222211...", ".....111111.....", ".....121121.....", ".....121121....."], { '1': '#110505', '2': '#421f1f', '3': '#722f2f', '4': '#e53935' });
+            gen('necro_boss', ["......111111......", ".....15555551.....", "....1544554451....", "....1511551151....", "...115552255511...", "..12255233255221..", "..12222333322221..", "..12522333322521..", "..12552222225521..", "...115555555511...", ".....12222221.....", ".....12222221.....", ".....11....11....."], { '1': '#0b020f', '2': '#2e114d', '3': '#6a1b9a', '4': '#df78ef', '5': '#150526' });
+
+            gen('floor', ["1121111311112111", "1111113331111111", "2111111311111121", "1113111111121111", "1133311111111111", "1113111121111311", "1111111111113331", "2111121111111311"], { '1': '#1c140d', '2': '#112114', '3': '#140e09' });
+            gen('arena_floor', ["1111211111112111", "1111211111112111", "1111211111112111", "2222322222223222", "1111211111112111", "1111211111112111", "2222322222223222", "1111211111112111"], { '1': '#1c1b21', '2': '#26242e', '3': '#0f0e12' });
+            
+            gen('echo', ["....11....", "...1221...", "..122221..", ".12222221.", "1222222221", "1222222221", ".12222221.", "..122221..", "...1221...", "....11...."], { '1': '#00e5ff', '2': '#ffffff' });
+            gen('heal', ["..11..11..", ".12211221.", "1233223321", "1233333321", "1223333221", ".12233221."], { '1': '#0f260a', '2': '#226327', '3': '#60ad65' });
+            
+            // TEXTURE MUR : Profilés d'arbres serrés (Troncs et Canopée dense)
+            gen('wall', [
+                "..22......22....",
+                ".2442....2442...",
+                "241142..241142..",
+                "241142..241142..",
+                ".2442....2442...",
+                "..33......33....",
+                "..33......33....",
+                "....22......22..",
+                "...2442....2442.",
+                "..241142..241142",
+                "..241142..241142",
+                "...2442....2442.",
+                "....33......33..",
+                "....33......33..",
+                "1111111111111111",
+                "1111111111111111"
+            ], { '1': '#030804', '2': '#113516', '3': '#301e0f', '4': '#1c5925' });
+
+            gen('bush', ["..1111..", ".122221.", "12333321", "12333321", ".122221.", "..1111.."], { '1': '#030a04', '2': '#123d19', '3': '#226d30' });
+
+            if (!scene.textures.exists('ash')) { let c=scene.textures.createCanvas('ash',2,2); if(c){let x=c.getContext();x.fillStyle='#2e5434';x.fillRect(0,0,2,2);c.refresh();} }
+            if (!scene.textures.exists('blood')) { let c=scene.textures.createCanvas('blood',3,3); if(c){let x=c.getContext();x.fillStyle='#511472';x.fillRect(0,0,3,3);c.refresh();} }
+            if (!scene.textures.exists('slash')) { let c=scene.textures.createCanvas('slash',32,32); if(c){let x=c.getContext();x.strokeStyle='#5cd670';x.lineWidth=3;x.lineCap='round';x.beginPath();x.arc(0,16,22,-Math.PI/3,Math.PI/3,false);x.stroke();c.refresh();} }
+        }
+
+        window.addEventListener('resize', () => { game.scale.resize(window.innerWidth, window.innerHeight); });
+
+        document.getElementById('start-btn').addEventListener('click', () => {
+            AudioFX.init();
+            let sm = document.getElementById('start-menu'); sm.style.opacity = '0';
+            setTimeout(() => { sm.style.display = 'none'; setupMapForAct(game.scene.scenes[0]); game.scene.resume(game.scene.scenes[0].scene.key); }, 500);
+        });
+
+        document.getElementById('story-continue-btn').addEventListener('click', () => {
+            let o = document.getElementById('story-overlay'); o.style.opacity = '0';
+            setTimeout(() => { 
+                o.style.display = 'none'; 
+                if (currentAct === 7) { 
+                    currentAct = 1; 
+                    document.getElementById('menu-title').innerText = "Eclipse of Ashes";
+                    document.getElementById('menu-subtitle').innerText = "Les murmures de la sylve corrompue.";
+                    document.getElementById('start-btn').innerText = "S'ÉVEILLER";
+                    document.getElementById('start-menu').style.display = 'flex';
+                    document.getElementById('start-menu').style.opacity = '1';
+                } 
+                else { setupMapForAct(game.scene.scenes[0]); game.scene.resume(game.scene.scenes[0].scene.key); }
+            }, 500);
+        });
+
+        window.onload = () => { triggerActTransition(1); };
+    </script>
+</body>
+</html>
